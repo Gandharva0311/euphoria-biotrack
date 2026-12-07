@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Euphoria BioTrack</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--forest:#176B50;--deep:#104B3A;--mint:#EAF5EF;--ink:#17261F;--mute:#5B6E65;--line:#D5E5DC;--warn:#9A5B00;--bad:#A3322B}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#fff}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:0 0 .4em;color:var(--deep);line-height:1.15}
+button,input,select,textarea{font:inherit}a{color:var(--forest)}
+.btn{background:var(--forest);color:#fff;border:0;border-radius:10px;padding:.6em 1.1em;cursor:pointer;font-weight:600}
+.btn:hover{background:var(--deep)}.btn.alt{background:#fff;color:var(--forest);border:1.5px solid var(--forest)}
+:focus-visible{outline:3px solid #F2B84B;outline-offset:2px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:1.1rem;box-shadow:0 1px 3px rgba(16,75,58,.08)}
+.grid{display:grid;gap:1rem}.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.big{font:700 2rem Georgia,serif;color:var(--forest)}.mute{color:var(--mute);font-size:.9rem}
+.hero{background:linear-gradient(160deg,var(--deep),var(--forest));color:#fff;padding:4rem 1.5rem 5rem}
+.hero h1{color:#fff;font-size:clamp(2.2rem,6vw,3.8rem);max-width:14em}.hero p{max-width:34em;font-size:1.15rem}
+.wrap{max-width:1000px;margin:0 auto;padding:0 1.25rem}.sec{padding:3rem 0}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+.side{background:var(--deep);color:#fff;padding:1.2rem;position:sticky;top:0;height:100vh}
+.side h3{color:#fff;font-size:1.2rem}.side button{display:block;width:100%;text-align:left;background:none;border:0;color:#d7efe3;padding:.65rem .8rem;border-radius:10px;cursor:pointer}
+.side button.on,.side button:hover{background:rgba(255,255,255,.14);color:#fff}
+main{padding:1.5rem;background:var(--mint);min-height:100vh}
+label{display:block;font-weight:600;font-size:.9rem;margin:.7rem 0 .25rem}
+input,select,textarea{width:100%;padding:.55em .7em;border:1.5px solid #B9D0C5;border-radius:10px;background:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{text-align:left;padding:.45rem .4rem;border-bottom:1px solid var(--line)}th{color:var(--mute);font-size:.8rem}.scroll{overflow-x:auto}
+.pill{display:inline-block;padding:.1em .6em;border-radius:99px;font-size:.8rem;font-weight:600;background:#fff;border:1px solid var(--line)}
+.Verified{background:#D8F0E2;color:var(--deep)}.Pending{background:#FFF1CF;color:var(--warn)}.Needs{background:#FFE3C2;color:var(--warn)}.Rejected{background:#F9D9D6;color:var(--bad)}
+.demo{background:#FFF1CF;color:var(--warn);font-weight:700;border-radius:8px;padding:.3em .7em;font-size:.85rem;display:inline-block}
+.bar{height:10px;border-radius:6px;background:var(--forest)}.row{display:flex;gap:.6rem;align-items:center;margin:.35rem 0}
+.msg{padding:.7em 1em;border-radius:10px;margin:.7rem 0}.msg.ok{background:#D8F0E2}.msg.err{background:#F9D9D6;color:var(--bad)}
+.obs{display:grid;grid-template-columns:84px 1fr auto;gap:1rem;align-items:center}.obs img{width:84px;height:84px;object-fit:cover;border-radius:12px;background:var(--mint)}
+.ph{width:84px;height:84px;border-radius:12px;background:var(--mint);display:grid;place-items:center;color:var(--forest);font-size:.75rem;text-align:center}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:.3rem}.side h3{width:100%}.side button{width:auto}.two{grid-template-columns:1fr}.obs{grid-template-columns:64px 1fr}.obs>:last-child{grid-column:1/-1}.obs img,.ph{width:64px;height:64px}}
+@media(prefers-reduced-motion:no-preference){.btn{transition:background .15s}}
+</style></head>
+<body><div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script type="text/babel">
+const {useState,useEffect,useCallback}=React;
+const BASE=["Overview","Add Observation","Species Records","Biodiversity Map","Surveys","Analytics","Reports"];
+const NAV={observer:[...BASE,"Settings"],researcher:[...BASE,"Settings"],coordinator:BASE.filter(x=>x!=="Add Observation").concat("Settings"),admin:[...BASE,"Verification","User Management","Settings"]};
+const cls=s=>s==="Needs Review"?"Needs":s;
+const Status=({s})=><span className={"pill "+cls(s)}>{s}</span>;
+function useApi(tok,onAuth){return useCallback(async(path,opt={})=>{
+  const r=await fetch("/api"+path,{...opt,headers:{Authorization:"Bearer "+tok}});
+  if(!r.ok){if(r.status===401&&onAuth)onAuth();let m="Something went wrong.";try{const j=await r.json();m=typeof j.detail==="string"?j.detail:j.detail.map(d=>d.loc.slice(-1)+": "+d.msg).join("; ")}catch(e){}throw new Error(m)}
+  return r.headers.get("content-type")?.includes("json")?r.json():r},[tok])}
+
+function Landing({go}){return <div>
+ <section className="hero"><div className="wrap"><p>Euphoria BioTrack · Counting What Lives in a Place</p>
+  <h1>Discover the Biodiversity Around You.</h1><p>Collect observations. Understand biodiversity. Support conservation.</p>
+  <button className="btn" style={{background:"#fff",color:"#104B3A"}} onClick={go}>Explore Dashboard</button></div></section>
+ <div className="wrap sec"><h2>How it works</h2><div className="grid stats" style={{gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))"}}>
+  {[["Record","Observers log species with photos, audio, place and method."],["Verify","Researchers confirm or correct each identification, with an audit trail."],["Understand","NGOs see what was recorded, how it was verified, and where evidence is thin."]].map(([t,d])=><div className="card" key={t}><h3>{t}</h3><p>{d}</p></div>)}</div>
+  <p className="mute" style={{marginTop:"2rem"}}>Observations are not species counts, and a species not recorded is not a species absent. Euphoria BioTrack keeps those apart. Built by Team Euphoria for ASIP.</p></div></div>}
+
+function Login({onLogin,back,st,refresh}){const [e,setE]=useState(""),[ok,setOk]=useState(""),[mode,setMode]=useState(st.needs_setup?"setup":"login");
+ const submit=async ev=>{ev.preventDefault();setE("");setOk("");const r=await fetch({login:"/api/login",setup:"/api/setup",register:"/api/register"}[mode],{method:"POST",body:new FormData(ev.target)});
+  let j={};try{j=await r.json()}catch(x){}
+  if(!r.ok){setE(typeof j.detail==="string"?j.detail:"Please check the form.");return}
+  if(mode==="login")onLogin(j);else{setOk(mode==="setup"?"Administrator account created. Sign in below.":"Account created. Sign in below.");await refresh();setMode("login")}};
+ const T={login:"Sign in",setup:"Set up Euphoria BioTrack",register:"Create an observer account"}[mode];
+ return <div className="wrap sec" style={{maxWidth:420}}><div className="card"><h2>{T}</h2>
+  {mode==="setup"&&<p className="mute">Create the first administrator account. This screen only appears once.</p>}
+  <form key={mode} onSubmit={submit}>{mode!=="login"&&<><label htmlFor="n">Full name</label><input id="n" name="name" required/></>}
+  <label htmlFor="u">Username</label><input id="u" name="username" autoComplete="username" required/>
+  <label htmlFor="p">Password{mode!=="login"&&" (at least 8 characters)"}</label><input id="p" name="password" type="password" autoComplete={mode==="login"?"current-password":"new-password"} minLength={mode==="login"?1:8} required/>
+  {ok&&<div className="msg ok" role="status">{ok}</div>}{e&&<div className="msg err" role="alert">{e}</div>}
+  <p><button className="btn">{mode==="login"?"Sign in":"Create account"}</button> {!st.needs_setup&&<button type="button" className="btn alt" onClick={back}>Back</button>}</p></form>
+  {mode==="login"&&st.allow_signup&&<p><a href="#" onClick={x=>{x.preventDefault();setMode("register")}}>Create an observer account</a></p>}
+  {mode==="register"&&<p><a href="#" onClick={x=>{x.preventDefault();setMode("login")}}>Back to sign in</a></p>}</div></div>}
+
+function Bars({data,max}){const m=max||Math.max(1,...data.map(d=>d.n));
+ return data.length?data.map(d=><div className="row" key={d.k}><span style={{width:130}} className="mute">{d.k}</span><div style={{flex:1}}><div className="bar" style={{width:(d.n/m*100)+"%"}}/></div><b>{d.n}</b></div>):<p className="mute">No records yet.</p>}
+
+function Overview({api,user}){const [s,setS]=useState(null),[err,setErr]=useState("");
+ useEffect(()=>{api("/stats").then(setS).catch(x=>setErr(x.message))},[]);
+ if(err)return <div className="msg err">{err}</div>;if(!s)return <p>Loading…</p>;
+ const St=[["Observations",s.total],["Unique species",s.unique_species],["Verified",s.verified],["Pending",s.pending],["Locations",s.locations]];
+ return <div><h2>Overview</h2>{s.demo_records>0&&<p><span className="demo">DEMO DATA: {s.demo_records} fictional records included</span></p>}
+ <div className="grid stats">{St.map(([l,n])=><div className="card" key={l}><div className="big">{n}</div><div className="mute">{l}</div></div>)}</div>
+ <p className="mute">Unique species counts identified, non-rejected records only. It is not the number of observations, and it is not a full inventory of the place.</p>
+ <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))"}}>
+  <div className="card"><h3>By species group</h3><Bars data={s.by_category}/></div>
+  <div className="card"><h3>By location</h3><Bars data={s.by_location}/></div>
+  <div className="card"><h3>Observations per month</h3><Bars data={s.by_month}/></div>
+  <div className="card"><h3>Verification status</h3><Bars data={s.by_status}/></div></div>
+  {<p><a href="#" onClick={async e=>{e.preventDefault();const r=await api("/export.csv");const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="biotrack_observations.csv";a.click()}}>Download CSV of all observations</a></p>}</div>}
+
+function AddObs({api,meta}){const [m,setM]=useState(null);const [busy,setBusy]=useState(false);const [sv,setSv]=useState([]);useEffect(()=>{api("/surveys").then(setSv).catch(()=>{})},[]);
+ const submit=async ev=>{ev.preventDefault();setM(null);setBusy(true);const f=new FormData(ev.target);
+  for(const k of ["lat","lon","duration_min","scientific_name","conditions","notes"]) if(!f.get(k)) f.delete(k);
+  try{const r=await api("/observations",{method:"POST",body:f});setM({ok:1,t:`Saved as ${r.id}. Status: Pending verification.`});ev.target.reset()}
+  catch(x){setM({t:x.message})}setBusy(false)};
+ const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
+ return <div><h2>Add observation</h2><form className="card" onSubmit={submit}>
+  <div className="two"><div><label htmlFor="cn">Common name</label><input id="cn" name="common_name" placeholder="Leave blank if unidentified"/></div>
+  <div><label htmlFor="sn">Scientific name (optional)</label><input id="sn" name="scientific_name"/></div>
+  <div><label htmlFor="cat">Species group</label><select id="cat" name="category">{meta.categories.map(c=><option key={c}>{c}</option>)}</select></div>
+  <div><label htmlFor="cf">Identification confidence</label><select id="cf" name="confidence">{meta.confidence.map(c=><option key={c}>{c}</option>)}</select></div>
+  <div><label htmlFor="loc">Location name</label><input id="loc" name="location" required/></div>
+  <div><label htmlFor="dt">Date and time</label><input id="dt" type="datetime-local" name="observed_at" defaultValue={now} required/></div>
+  <div><label htmlFor="la">Latitude (optional)</label><input id="la" name="lat" type="number" step="any"/></div>
+  <div><label htmlFor="lo">Longitude (optional)</label><input id="lo" name="lon" type="number" step="any"/></div>
+  <div><label htmlFor="me">Observation method</label><select id="me" name="method">{meta.methods.map(c=><option key={c}>{c}</option>)}</select></div>
+  <div><label htmlFor="du">Survey duration (minutes)</label><input id="du" name="duration_min" type="number" min="0"/></div>
+  <div><label htmlFor="sv">Survey (optional)</label><select id="sv" name="survey_id"><option value="">Not linked to a survey</option>{sv.map(x=><option key={x.id} value={x.id}>{x.name} ({x.survey_date})</option>)}</select></div>
+  <div><label htmlFor="ph">Photograph (JPG, PNG, WEBP, up to 8 MB)</label><input id="ph" name="photo" type="file" accept=".jpg,.jpeg,.png,.webp"/></div>
+  <div><label htmlFor="au">Audio (MP3, WAV, M4A, OGG, FLAC, up to 25 MB)</label><input id="au" name="audio" type="file" accept="audio/*"/></div></div>
+  <label htmlFor="co">Environmental conditions</label><input id="co" name="conditions"/>
+  <label htmlFor="no">Notes</label><textarea id="no" name="notes" rows="3"/>
+  <label style={{display:"flex",gap:".5rem",alignItems:"center"}}><input type="checkbox" name="sensitive" style={{width:"auto"}}/> Sensitive species: show only an approximate location to non-admin users</label>
+  {m&&<div className={"msg "+(m.ok?"ok":"err")} role="alert">{m.t}</div>}
+  <p><button className="btn" disabled={busy}>{busy?"Saving…":"Save observation"}</button></p></form></div>}
+
+function Species({api,meta,tok}){const [rows,setRows]=useState(null),[f,setF]=useState({q:"",category:"",status:"",sort:"newest"}),[open,setOpen]=useState(null);
+ useEffect(()=>{const p=new URLSearchParams(f);api("/observations?"+p).then(setRows)},[f]);
+ const set=k=>e=>setF({...f,[k]:e.target.value});
+ if(open)return <Detail o={open} tok={tok} api={api} back={()=>setOpen(null)}/>;
+ return <div><h2>Species records</h2><div className="card two" style={{gridTemplateColumns:"2fr 1fr 1fr 1fr"}}>
+  <input aria-label="Search" placeholder="Search name or location" value={f.q} onChange={set("q")}/>
+  <select aria-label="Group" value={f.category} onChange={set("category")}><option value="">All groups</option>{meta.categories.map(c=><option key={c}>{c}</option>)}</select>
+  <select aria-label="Status" value={f.status} onChange={set("status")}><option value="">Any status</option>{["Pending","Verified","Needs Review","Rejected"].map(c=><option key={c}>{c}</option>)}</select>
+  <select aria-label="Sort" value={f.sort} onChange={set("sort")}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name</option></select></div>
+  {!rows?<p>Loading…</p>:!rows.length?<p className="mute">No records match. Clear a filter or add an observation.</p>:rows.map(o=>{const ph=o.media.find(m=>m.kind==="photo");
+  return <div className="card obs" key={o.id} style={{marginTop:".8rem"}}>{ph?<img alt={o.common_name} src={`/api/media/${ph.filename}?token=${tok}`}/>:<div className="ph">No photo</div>}
+   <div><b>{o.common_name}</b> {o.is_demo?<span className="demo">DEMO DATA</span>:null}<div className="mute"><i>{o.scientific_name||"Scientific name not recorded"}</i><br/>{o.category} · {o.location} · {o.observed_at.replace("T"," ")} · {o.method}</div></div>
+   <div><Status s={o.status}/><br/><button className="btn alt" style={{marginTop:".4rem"}} onClick={()=>setOpen(o)}>Details</button></div></div>})}</div>}
+
+function Detail({o,tok,api,back}){const [h,setH]=useState([]);useEffect(()=>{api(`/observations/${o.id}/history`).then(setH)},[o.id]);return <div><button className="btn alt" onClick={back}>Back to records</button>
+ <div className="card" style={{marginTop:"1rem"}}><h2>{o.common_name} <Status s={o.status}/></h2><p className="mute">{o.id} · {o.source}</p>
+ {o.media.map(m=>m.kind==="photo"?<img key={m.id} alt={o.common_name} style={{maxWidth:"100%",borderRadius:12}} src={`/api/media/${m.filename}?token=${tok}`}/>:<audio key={m.id} controls src={`/api/media/${m.filename}?token=${tok}`}/>)}
+ <dl>{[["Scientific name",o.scientific_name||"Not recorded"],["Group",o.category],["Location",o.location],["GPS",o.lat!=null?`${o.lat}, ${o.lon}${o.generalised?" (generalised)":""}`:"Hidden or not recorded"],["When",o.observed_at.replace("T"," ")],["Method",o.method],["Survey",o.survey_name||"Not linked to a survey"],["Observer",o.observer],["Confidence",o.confidence],["Conditions",o.conditions||"None"],["Notes",o.notes||"None"]].map(([k,v])=><div key={k}><dt className="mute">{k}</dt><dd style={{margin:"0 0 .5rem"}}>{v}</dd></div>)}</dl>
+ {o.status!=="Verified"&&<p className="mute">This record is not verified. Treat the identification as provisional.</p>}
+ {h.length>0&&<><h3>Verification history</h3>{h.map(x=><p className="mute" key={x.id}>{x.at.slice(0,16).replace("T"," ")} · {x.verifier}: {x.old_status} to {x.new_status}{x.comment?` ("${x.comment}")`:""}</p>)}</>}</div></div>}
+
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SC={Verified:"#176B50",Pending:"#E0A100","Needs Review":"#E36F1B",Rejected:"#A3322B"};
+function MapView({api,meta,tok}){
+ const box=React.useRef(null),map=React.useRef(null),layer=React.useRef(null);
+ const [f,setF]=useState({category:"",method:"",date_from:"",date_to:"",hide_sensitive:false});const [info,setInfo]=useState(null),[err,setErr]=useState("");
+ useEffect(()=>{const m=L.map(box.current).setView([12.98,77.59],10);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(m);
+  layer.current=L.layerGroup().addTo(m);map.current=m;return()=>m.remove()},[]);
+ useEffect(()=>{api("/map?"+new URLSearchParams(f)).then(r=>{setInfo(r);setErr("");layer.current.clearLayers();const b=[];
+  r.points.forEach(o=>{const ll=[o.lat,o.lon];b.push(ll);
+   if(o.generalised)L.circle(ll,{radius:8000,color:"#5B6E65",dashArray:"6",weight:1.5,fillOpacity:.08}).addTo(layer.current);
+   const mk=L.circleMarker(ll,{radius:8,color:"#fff",weight:2,fillColor:SC[o.status]||"#176B50",fillOpacity:.95}).addTo(layer.current);
+   mk.bindPopup(`<div style="min-width:170px">${o.photo?`<img alt="" src="/api/media/${o.photo}?token=${tok}" style="width:100%;border-radius:8px;margin-bottom:6px">`:""}<b>${esc(o.common_name)}</b>${o.is_demo?" <small>(DEMO DATA)</small>":""}<br><i>${esc(o.scientific_name||"Scientific name not recorded")}</i><br>${esc(o.category)} · ${esc(o.method)}<br>${esc(o.observed_at.replace("T"," "))}<br>Status: <b>${esc(o.status)}</b><br>${esc(o.location)}${o.survey_name?"<br>Survey: "+esc(o.survey_name):""}${o.generalised?"<br><em>Exact location withheld (sensitive species)</em>":""}</div>`)});
+  if(b.length)map.current.fitBounds(b,{padding:[40,40],maxZoom:15})}).catch(x=>setErr(x.message))},[f]);
+ const set=k=>e=>setF({...f,[k]:e.target.value});
+ return <div><h2>Biodiversity map</h2>
+  <div className="card two" style={{gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",alignItems:"end"}}>
+   <div><label htmlFor="mc">Species group</label><select id="mc" value={f.category} onChange={set("category")}><option value="">All groups</option>{meta.categories.map(c=><option key={c}>{c}</option>)}</select></div>
+   <div><label htmlFor="mm">Method</label><select id="mm" value={f.method} onChange={set("method")}><option value="">All methods</option>{meta.methods.map(c=><option key={c}>{c}</option>)}</select></div>
+   <div><label htmlFor="mf">From</label><input id="mf" type="date" value={f.date_from} onChange={set("date_from")}/></div>
+   <div><label htmlFor="mt">To</label><input id="mt" type="date" value={f.date_to} onChange={set("date_to")}/></div>
+   <label style={{display:"flex",gap:".5rem",alignItems:"center"}}><input type="checkbox" style={{width:"auto"}} checked={f.hide_sensitive} onChange={e=>setF({...f,hide_sensitive:e.target.checked})}/> Hide sensitive records</label></div>
+  {err&&<div className="msg err" role="alert">{err}</div>}
+  <div ref={box} role="region" aria-label="Map of observations" style={{height:"60vh",minHeight:380,borderRadius:16,margin:"1rem 0 .5rem",border:"1px solid #D5E5DC"}}/>
+  <div className="mute">{info?`${info.points.length} record${info.points.length===1?"":"s"} on the map · ${info.without_gps} without GPS (not shown)`:"Loading…"} · Colour shows verification status:
+   {Object.entries(SC).map(([k,v])=><span key={k} style={{marginLeft:".7rem"}}><span style={{display:"inline-block",width:11,height:11,borderRadius:9,background:v,verticalAlign:"middle"}}/> {k}</span>)}</div>
+  <p className="mute">Dashed circles mark sensitive species whose exact location is withheld from non-admin users. A missing marker does not mean a species is absent.</p></div>}
+
+const dl=async(api,path,name)=>{const r=await api(path);const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click()};
+function Analytics({api}){const [a,setA]=useState(null),[err,setErr]=useState("");useEffect(()=>{api("/analytics").then(setA).catch(x=>setErr(x.message))},[]);
+ if(err)return <div className="msg err">{err}</div>;if(!a)return <p>Loading…</p>;
+ const rate=a.total?Math.round(a.verified/a.total*100):0;const mo=Math.max(1,...a.by_category.map(c=>c.observations)),mt=Math.max(1,...a.trend.map(c=>c.observations));
+ return <div><h2>Analytics</h2>{a.demo_records>0&&<p><span className="demo">DEMO DATA: {a.demo_records} fictional records included</span></p>}
+ <div className="grid stats">{[["Observations",a.total],["Unique species",a.unique_species],["Verified",rate+"%"],["Surveys",a.surveys]].map(([l,n])=><div className="card" key={l}><div className="big">{n}</div><div className="mute">{l}</div></div>)}</div>
+ <p className="mute">Observations, unique species and survey effort are reported separately. One does not stand in for another, and a species not recorded is not proof of absence.</p>
+ <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(330px,1fr))"}}>
+  <div className="card"><h3>Species group distribution</h3><div className="scroll"><table><thead><tr><th>Group</th><th>Observations</th><th></th><th>Species</th></tr></thead><tbody>{a.by_category.map(c=><tr key={c.category}><td>{c.category}</td><td>{c.observations}</td><td style={{width:"35%"}}><div className="bar" style={{width:(c.observations/mo*100)+"%"}}/></td><td>{c.species}</td></tr>)}</tbody></table></div></div>
+  <div className="card"><h3>Observations over time</h3><div className="scroll"><table><thead><tr><th>Month</th><th>Observations</th><th></th><th>Species</th></tr></thead><tbody>{a.trend.map(c=><tr key={c.month}><td>{c.month}</td><td>{c.observations}</td><td style={{width:"35%"}}><div className="bar" style={{width:(c.observations/mt*100)+"%"}}/></td><td>{c.species}</td></tr>)}</tbody></table></div></div></div>
+ <div className="card" style={{marginTop:"1rem"}}><h3>Location comparison</h3><div className="scroll"><table><thead><tr><th>Location</th><th>Observations</th><th>Species</th><th>Verified</th><th>Surveys</th><th>Observation-hours</th></tr></thead><tbody>{a.by_location.map(r=><tr key={r.name}><td>{r.name}</td><td>{r.observations}</td><td>{r.species}</td><td>{r.verified}</td><td>{r.surveys}</td><td>{r.hours}</td></tr>)}</tbody></table></div>
+  <p className="mute">Sites with different survey effort are not directly comparable. Observation-hours cover time-based surveys only.</p></div>
+ <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))",marginTop:"1rem"}}>
+  <div className="card"><h3>Verification</h3><Bars data={a.by_status.map(x=>({k:x.status,n:x.n}))}/><h3 style={{marginTop:"1rem"}}>Verified by method</h3>{a.by_method.map(m=><div className="row" key={m.method}><span style={{flex:1}}>{m.method}</span><b>{m.verified}/{m.observations}</b></div>)}</div>
+  <div className="card"><h3>Survey effort by method</h3>{a.effort.length?a.effort.map(e=><div className="row" key={e.method}><span style={{flex:1}}>{e.method}</span><b>{e.total} {e.unit}</b><span className="mute">{e.visits} visit{e.visits>1?"s":""}</span></div>):<p className="mute">No surveys yet.</p>}</div></div>
+ <div className="card" style={{marginTop:"1rem"}}><h3>Data gaps and areas needing more surveys</h3>{a.gaps.length?<ul>{a.gaps.map((g,i)=><li key={i}>{g}</li>)}</ul>:<p className="mute">No gaps flagged.</p>}</div></div>}
+
+function Reports({api}){const [r,setR]=useState([]),[m,setM]=useState(null);const load=()=>api("/reports").then(setR);useEffect(()=>{load()},[]);
+ const get=async(path,name)=>{setM(null);try{await dl(api,path,name);setM({ok:1,t:name+" downloaded."});load()}catch(x){setM({t:x.message})}};
+ return <div><h2>Reports</h2><div className="card"><p>Download the current data. Reports use live database records.</p>
+  <p><button className="btn" onClick={()=>get("/reports/summary.pdf","biotrack_summary.pdf")}>Summary report (PDF)</button> <button className="btn alt" onClick={()=>get("/export.csv","biotrack_observations.csv")}>Observations (CSV)</button> <button className="btn alt" onClick={()=>get("/export_surveys.csv","biotrack_surveys.csv")}>Surveys (CSV)</button></p>
+  {m&&<div className={"msg "+(m.ok?"ok":"err")} role="alert">{m.t}</div>}</div>
+  <h3 style={{marginTop:"1.5rem"}}>Recently generated</h3>{!r.length?<p className="mute">No reports generated yet.</p>:<div className="card scroll"><table><thead><tr><th>Report</th><th>Format</th><th>By</th><th>When (UTC)</th></tr></thead><tbody>{r.map(x=><tr key={x.id}><td>{x.kind}</td><td>{x.format}</td><td>{x.by}</td><td>{x.created_at.slice(0,16).replace("T"," ")}</td></tr>)}</tbody></table></div>}</div>}
+
+function Surveys({api,meta,user}){const [d,setD]=useState(null),[sum,setSum]=useState(null),[m,setM]=useState(null),[busy,setBusy]=useState(false);
+ const load=()=>{api("/surveys").then(setD);api("/surveys/summary").then(setSum)};useEffect(load,[]);
+ const can=["coordinator","researcher","admin"].includes(user.role);
+ const submit=async ev=>{ev.preventDefault();setM(null);setBusy(true);const f=new FormData(ev.target);
+  for(const k of ["zone","conditions","notes","effort_value"]) if(!f.get(k)) f.delete(k);
+  try{const r=await api("/surveys",{method:"POST",body:f});setM({ok:1,t:`Survey saved as ${r.id}.`});ev.target.reset();load()}catch(x){setM({t:x.message})}setBusy(false)};
+ return <div><h2>Surveys</h2>
+ <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))"}}>
+  <div className="card"><h3>Survey effort by method</h3>{!sum?<p>Loading…</p>:!sum.effort.length?<p className="mute">No surveys yet.</p>:sum.effort.map(e=><div className="row" key={e.method}><span style={{flex:1}}>{e.method}</span><b>{e.total} {e.unit}</b><span className="mute">{e.visits} visit{e.visits>1?"s":""}</span></div>)}
+   <p className="mute">Effort is kept separate for each method and never added across units.</p></div>
+  <div className="card"><h3>Where more surveys are needed</h3>{!sum?<p>Loading…</p>:<>{sum.gaps.length?sum.gaps.map(g=><div key={g.name}><b>{g.name}</b><div className="mute">{g.surveys} survey{g.surveys===1?"":"s"} · {g.observations} observation{g.observations===1?"":"s"}</div></div>):<p className="mute">Every location has at least two surveys.</p>}
+   <p className="mute">Low effort means weak evidence, not an empty site. {sum.unlinked} observation{sum.unlinked===1?" is":"s are"} not linked to any survey.</p></>}</div></div>
+ {can&&<form className="card" onSubmit={submit} style={{marginTop:"1rem"}}><h3>Create survey</h3><div className="two">
+  <div><label htmlFor="sn">Survey name</label><input id="sn" name="name" required/></div>
+  <div><label htmlFor="sl">Study location</label><input id="sl" name="location" required/></div>
+  <div><label htmlFor="sz">Survey zone (optional)</label><input id="sz" name="zone"/></div>
+  <div><label htmlFor="sd">Survey date</label><input id="sd" type="date" name="survey_date" required/></div>
+  <div><label htmlFor="st">Start time</label><input id="st" type="time" name="start_time" required/></div>
+  <div><label htmlFor="se">End time</label><input id="se" type="time" name="end_time" required/></div>
+  <div><label htmlFor="sm">Monitoring method</label><select id="sm" name="method">{meta.methods.map(c=><option key={c}>{c}</option>)}</select></div>
+  <div><label htmlFor="sv2">Effort (required for camera trap and database; otherwise defaults to duration)</label><input id="sv2" name="effort_value" type="number" step="any" min="0"/></div></div>
+  <label htmlFor="sc">Environmental conditions</label><input id="sc" name="conditions"/>
+  <label htmlFor="so">Survey notes</label><textarea id="so" name="notes" rows="2"/>
+  {m&&<div className={"msg "+(m.ok?"ok":"err")} role="alert">{m.t}</div>}<p><button className="btn" disabled={busy}>{busy?"Saving…":"Save survey"}</button></p></form>}
+ <h3 style={{marginTop:"1.5rem"}}>All surveys</h3>
+ {!d?<p>Loading…</p>:!d.length?<p className="mute">No surveys yet.</p>:d.map(x=><div className="card" key={x.id} style={{marginBottom:".7rem"}}><b>{x.name}</b> {x.is_demo?<span className="demo">DEMO DATA</span>:null}
+  <div className="mute">{x.location}{x.zone?" · "+x.zone:""} · {x.survey_date} {x.start_time}-{x.end_time} · {x.method} · led by {x.lead}</div>
+  <div>Effort: <b>{x.effort_value} {x.effort_unit}</b> · {x.obs_count} observation{x.obs_count===1?"":"s"} · {x.species_count} identified species</div></div>)}</div>}
+
+const ROLE_NAMES={observer:"Field Observer",researcher:"Researcher / Expert",coordinator:"NGO Coordinator",admin:"Administrator"};
+function Users({api}){const [rows,setRows]=useState(null),[m,setM]=useState(null);
+ const load=()=>api("/users").then(setRows).catch(x=>setM({t:x.message}));useEffect(()=>{load()},[]);
+ const fd=o=>{const f=new FormData();Object.entries(o).forEach(([k,v])=>f.append(k,v));return f};
+ const upd=async(id,o)=>{setM(null);try{await api("/users/"+id,{method:"POST",body:fd(o)});setM({ok:1,t:"User updated."})}catch(x){setM({t:x.message})}load()};
+ const add=async ev=>{ev.preventDefault();setM(null);try{await api("/users",{method:"POST",body:new FormData(ev.target)});setM({ok:1,t:"User created."});ev.target.reset();load()}catch(x){setM({t:x.message})}};
+ return <div><h2>User management</h2>{m&&<div className={"msg "+(m.ok?"ok":"err")} role="alert">{m.t}</div>}
+ <form className="card" onSubmit={add}><h3>Add user</h3><div className="two">
+  <div><label htmlFor="un">Full name</label><input id="un" name="name" required/></div><div><label htmlFor="uu">Username</label><input id="uu" name="username" required/></div>
+  <div><label htmlFor="up">Temporary password (8+ characters)</label><input id="up" name="password" type="password" minLength="8" required/></div>
+  <div><label htmlFor="ur">Role</label><select id="ur" name="role">{Object.entries(ROLE_NAMES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div></div>
+  <p><button className="btn">Create user</button></p></form>
+ <div className="card scroll" style={{marginTop:"1rem"}}>{!rows?<p>Loading…</p>:<table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>{rows.map(r=><tr key={r.id}>
+  <td>{r.name}</td><td>{r.username}</td>
+  <td><select aria-label={"Role for "+r.username} value={r.role} onChange={e=>upd(r.id,{role:e.target.value})}>{Object.entries(ROLE_NAMES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></td>
+  <td><button className="btn alt" onClick={()=>upd(r.id,{active:r.active?"0":"1"})}>{r.active?"Active (click to deactivate)":"Inactive (click to activate)"}</button></td>
+  <td><button className="btn alt" onClick={()=>{const p=prompt("New password for "+r.username+" (at least 8 characters):");if(p)upd(r.id,{password:p})}}>Reset password</button></td></tr>)}</tbody></table>}</div></div>}
+
+function Settings({api,user,refresh}){const [m,setM]=useState(null),[s,setS]=useState(null);
+ useEffect(()=>{if(user.role==="admin")api("/settings").then(setS)},[]);
+ const pw=async ev=>{ev.preventDefault();setM(null);try{await api("/me/password",{method:"POST",body:new FormData(ev.target)});setM({ok:1,t:"Password changed. Your other sessions were signed out."});ev.target.reset()}catch(x){setM({t:x.message})}};
+ const save=async ev=>{ev.preventDefault();setM(null);const f=new FormData(ev.target);f.set("allow_signup",ev.target.allow_signup.checked?"1":"0");
+  try{await api("/settings",{method:"POST",body:f});setM({ok:1,t:"Settings saved."});refresh()}catch(x){setM({t:x.message})}};
+ return <div><h2>Settings</h2>{m&&<div className={"msg "+(m.ok?"ok":"err")} role="alert">{m.t}</div>}
+ <div className="card"><h3>Your account</h3><p>{user.name} · {ROLE_NAMES[user.role]}<br/><span className="mute">Signed-in sessions expire after 12 hours.</span></p>
+  <form onSubmit={pw}><div className="two"><div><label htmlFor="cp">Current password</label><input id="cp" name="current_password" type="password" required/></div>
+  <div><label htmlFor="np">New password (8+ characters)</label><input id="np" name="new_password" type="password" minLength="8" required/></div></div><p><button className="btn">Change password</button></p></form></div>
+ {user.role==="admin"&&s&&<form className="card" style={{marginTop:"1rem"}} onSubmit={save}><h3>Application settings</h3>
+  <label htmlFor="on">Organisation name</label><input id="on" name="org_name" defaultValue={s.org_name} required/>
+  <label style={{display:"flex",gap:".5rem",alignItems:"center"}}><input type="checkbox" name="allow_signup" defaultChecked={s.allow_signup==="1"} style={{width:"auto"}}/> Let people create their own Field Observer accounts</label>
+  <p><button className="btn">Save settings</button></p></form>}</div>}
+
+function Verify({api,tok}){const [rows,setRows]=useState(null),[sel,setSel]=useState(null),[m,setM]=useState(null),[h,setH]=useState([]);
+ const load=()=>api("/observations?status=Pending&sort=oldest").then(a=>api("/observations?status=Needs%20Review").then(b=>setRows([...a,...b])));
+ useEffect(()=>{load()},[]);useEffect(()=>{sel&&api(`/observations/${sel.id}/history`).then(setH)},[sel]);
+ const act=async(ev,status)=>{ev.preventDefault();const f=new FormData(ev.target.form);f.set("status",status);
+  try{await api(`/observations/${sel.id}/verify`,{method:"POST",body:f});setM({ok:1,t:`Marked ${status}.`});setSel(null);load()}catch(x){setM({t:x.message})}};
+ return <div><h2>Verification queue</h2>{m&&<div className={"msg "+(m.ok?"ok":"err")} role="alert">{m.t}</div>}
+ {!rows?<p>Loading…</p>:!rows.length?<p className="mute">Nothing waiting for review.</p>:
+ <div className="grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))"}}>
+  <div>{rows.map(o=><div className="card" key={o.id} style={{marginBottom:".7rem",cursor:"pointer",borderColor:sel?.id===o.id?"#176B50":""}} onClick={()=>{setSel(o);setM(null)}}><b>{o.common_name}</b> <Status s={o.status}/><div className="mute">{o.category} · {o.location} · {o.method}</div></div>)}</div>
+  {sel&&<form className="card"><h3>{sel.common_name}</h3><p className="mute">{sel.id} · {sel.confidence} confidence</p>
+   {sel.media.map(x=>x.kind==="photo"?<img key={x.id} alt="Evidence" style={{maxWidth:"100%",borderRadius:12}} src={`/api/media/${x.filename}?token=${tok}`}/>:<audio key={x.id} controls src={`/api/media/${x.filename}?token=${tok}`}/>)}
+   <label htmlFor="vn">Correct common name</label><input id="vn" name="common_name" defaultValue={sel.common_name} key={sel.id}/>
+   <label htmlFor="vs">Scientific name</label><input id="vs" name="scientific_name" defaultValue={sel.scientific_name} key={sel.id+"s"}/>
+   <label htmlFor="vc">Comment</label><textarea id="vc" name="comment" rows="2"/>
+   <p><button className="btn" onClick={e=>act(e,"Verified")}>Verify</button> <button className="btn alt" onClick={e=>act(e,"Needs Review")}>Needs review</button> <button className="btn alt" onClick={e=>act(e,"Rejected")}>Reject</button></p>
+   {h.length>0&&<><h3>Audit trail</h3>{h.map(x=><p className="mute" key={x.id}>{x.at.slice(0,16).replace("T"," ")} · {x.verifier}: {x.old_status} to {x.new_status}{x.comment?` ("${x.comment}")`:""}</p>)}</>}</form>}</div>}</div>}
+
+function App(){const [sess,setSess]=useState(()=>JSON.parse(sessionStorage.getItem("bt")||"null"));const [view,setView]=useState("land");const [tab,setTab]=useState("Overview");const [meta,setMeta]=useState(null);const [st,setSt]=useState(null);
+ const refresh=()=>fetch("/api/status").then(r=>r.json()).then(setSt);
+ const signOut=()=>{sessionStorage.removeItem("bt");setSess(null);setView("land")};
+ const api=useApi(sess?.token,signOut);useEffect(()=>{fetch("/api/meta").then(r=>r.json()).then(setMeta);refresh()},[]);
+ if(!st)return <p style={{padding:"2rem"}}>Loading…</p>;
+ if(!sess)return view==="land"&&!st.needs_setup?<Landing go={()=>setView("login")}/>:<Login st={st} refresh={refresh} back={()=>setView("land")} onLogin={s=>{sessionStorage.setItem("bt",JSON.stringify(s));setSess(s);setTab("Overview")}}/>;
+ const role=sess.user.role;
+ return <div className="app"><nav className="side" aria-label="Main"><h3>Euphoria BioTrack</h3>{NAV[role].map(n=><button key={n} className={tab===n?"on":""} onClick={()=>setTab(n)}>{n}</button>)}
+  <button onClick={()=>api("/logout",{method:"POST"}).catch(()=>{}).finally(signOut)}>Sign out</button><p className="mute" style={{color:"#a9d4c0",padding:".5rem .8rem"}}>{sess.user.name}<br/>{role}</p></nav>
+  <main>{meta&&<>{tab==="Overview"&&<Overview api={api} user={sess.user}/>}{tab==="Add Observation"&&<AddObs api={api} meta={meta}/>}
+  {tab==="Species Records"&&<Species api={api} meta={meta} tok={sess.token}/>}{tab==="Biodiversity Map"&&<MapView api={api} meta={meta} tok={sess.token}/>}{tab==="Settings"&&<Settings api={api} user={sess.user} refresh={refresh}/>}{tab==="User Management"&&<Users api={api}/>}{tab==="Analytics"&&<Analytics api={api}/>}{tab==="Reports"&&<Reports api={api}/>}{tab==="Surveys"&&<Surveys api={api} meta={meta} user={sess.user}/>}{tab==="Verification"&&<Verify api={api} tok={sess.token}/>}</>}</main></div>}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script></body></html>
