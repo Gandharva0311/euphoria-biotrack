@@ -454,4 +454,4 @@ def media(filename: str, u=Depends(current_user)):
     if not p.exists(): raise HTTPException(404, "File not found.")
     return FileResponse(p)
 
-app.mount("/", StaticFiles(directory=BASE.parent / "frontend", html=True), name="frontend")
+app.mount("/", StaticFiles(directory=BASE.parent / "Frontend", html=True), name="frontend")
