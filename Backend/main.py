@@ -7,14 +7,14 @@ from fastapi.responses import StreamingResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).parent
-UPLOADS = BASE / "uploads"; UPLOADS.mkdir(exist_ok=True)
-DB = BASE / "biotrack.db"
-CATEGORIES = ["Birds", "Plants", "Insects", "Mammals", "Reptiles", "Amphibians", "Fungi", "Other"]
-METHODS = ["Field observation", "Photograph", "Audio recording", "Camera trap", "Existing database"]
-CONFIDENCE = ["High", "Medium", "Low", "Unidentified"]
-ROLES = ["observer", "researcher", "coordinator", "admin"]
-IMG_EXT, AUDIO_EXT = {".jpg", ".jpeg", ".png", ".webp"}, {".mp3", ".wav", ".m4a", ".ogg", ".flac"}
-MAX_IMG, MAX_AUDIO = 8 * 2**20, 25 * 2**20
+
+DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+UPLOADS = DATA_DIR / "uploads"
+UPLOADS.mkdir(parents=True, exist_ok=True)
+
+DB = DATA_DIR / "biotrack.db"
 
 app = FastAPI(title="Euphoria BioTrack API")
 
